@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "User Preference",
+      "description": "Per-user Elminman OS configuration and active agent mode preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "activeMode": { "type": "string", "description": "Active Elminman agent mode identifier." },
+        "activeProvider": { "type": "string", "description": "Selected AI provider ID." },
+        "voiceAutoSpeak": { "type": "boolean", "description": "Whether spoken TTS replies play automatically." },
+        "requireApprovalForActions": { "type": "boolean", "description": "Require explicit confirmation before consequential actions." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "activeMode", "activeProvider", "voiceAutoSpeak", "requireApprovalForActions", "createdAt", "updatedAt"]
+    },
+    "AgentDefinition": {
+      "title": "Agent Definition",
+      "description": "Specialist agent registered under the Elminman Master Agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "category": { "type": "string" },
+        "systemPrompt": { "type": "string" },
+        "capabilities": { "type": "array" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PROPOSED", "IN_DEVELOPMENT", "TESTED", "DEPLOYED", "FAILED", "AWAITING_AUTHORIZATION"] },
+        "enabled": { "type": "boolean" },
+        "builtIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "role", "category", "systemPrompt", "capabilities", "status", "enabled", "builtIn", "createdAt", "updatedAt"]
+    },
+    "Mission": {
+      "title": "Autonomous Mission",
+      "description": "Goal understood, planned, delegated, verified, and audited by the Master Agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "goal": { "type": "string" },
+        "summary": { "type": "string" },
+        "mode": { "type": "string" },
+        "provider": { "type": "string" },
+        "modelUsed": { "type": "string" },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "requiresApproval": { "type": "boolean" },
+        "approvalReason": { "type": "string" },
+        "approvalStatus": { "type": "string", "enum": ["NOT_REQUIRED", "PENDING", "APPROVED", "DENIED"] },
+        "status": { "type": "string", "enum": ["PROPOSED", "IN_DEVELOPMENT", "AWAITING_AUTHORIZATION", "TESTED", "DEPLOYED", "FAILED"] },
+        "verificationReport": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goal", "summary", "mode", "provider", "modelUsed", "riskLevel", "requiresApproval", "approvalReason", "approvalStatus", "status", "verificationReport", "createdAt", "updatedAt"]
+    },
+    "MissionStep": {
+      "title": "Mission Step",
+      "description": "Single delegated task inside an autonomous mission plan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "missionId": { "type": "string" },
+        "stepOrder": { "type": "integer" },
+        "title": { "type": "string" },
+        "assignedAgent": { "type": "string" },
+        "requiredTool": { "type": "string" },
+        "verificationCriteria": { "type": "string" },
+        "output": { "type": "string" },
+        "status": { "type": "string", "enum": ["PROPOSED", "IN_DEVELOPMENT", "AWAITING_AUTHORIZATION", "TESTED", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "missionId", "stepOrder", "title", "assignedAgent", "requiredTool", "verificationCriteria", "output", "status", "createdAt", "updatedAt"]
+    },
+    "MemoryRecord": {
+      "title": "Memory Record",
+      "description": "Short-term or long-term project continuity memory (never stores API secrets).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "memoryType": { "type": "string", "enum": ["LONG_TERM", "SHORT_TERM", "DECISION", "CONFIG", "TASK", "ROBOTICS"] },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PROPOSED", "IN_DEVELOPMENT", "TESTED", "DEPLOYED", "FAILED", "AWAITING_AUTHORIZATION"] },
+        "area": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "memoryType", "status", "area", "createdAt", "updatedAt"]
+    },
+    "ConnectorRecord": {
+      "title": "Connector Record",
+      "description": "Universal connector, AI provider metadata, or MCP server endpoint (no raw secrets).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "connectorType": { "type": "string", "enum": ["MCP_SERVER", "AI_PROVIDER", "GOOGLE_MAPS", "VOICE_OPTIONAL", "DEVICE_COMPANION", "WEBHOOK", "DEPLOYMENT"] },
+        "endpointUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "connectionStatus": { "type": "string", "enum": ["CONFIRMED", "PROPOSED", "IN_DEVELOPMENT", "TESTED", "DEPLOYED", "FAILED", "AWAITING_AUTHORIZATION"] },
+        "credentialHint": { "type": "string" },
+        "lastProbeMessage": { "type": "string" },
+        "lastLatencyMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "connectorType", "endpointUrl", "description", "connectionStatus", "credentialHint", "lastProbeMessage", "lastLatencyMs", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Security Audit Log",
+      "description": "Immutable append-only security and action audit trail.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "actor": { "type": "string" },
+        "summary": { "type": "string" },
+        "outcome": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "severity", "actor", "summary", "outcome", "createdAt"]
+    },
+    "CustomAi": {
+      "title": "Custom AI Persona",
+      "description": "User-built AI persona with attached skills, plugins, and model profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "systemPrompt": { "type": "string" },
+        "mode": { "type": "string" },
+        "modelTier": { "type": "string" },
+        "attachedSkills": { "type": "array" },
+        "attachedPlugins": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "tagline", "systemPrompt", "mode", "modelTier", "attachedSkills", "attachedPlugins", "createdAt", "updatedAt"]
+    },
+    "PluginRecord": {
+      "title": "Elminman Plugin",
+      "description": "Modular tool or MCP plugin manifest (no raw secrets).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "endpointUrl": { "type": "string" },
+        "permissionsScope": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "description", "endpointUrl", "permissionsScope", "enabled", "createdAt", "updatedAt"]
+    },
+    "SkillRecord": {
+      "title": "Elminman Skill",
+      "description": "Reusable instruction playbook attachable to agents and custom AIs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "instructions": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "instructions", "enabled", "createdAt", "updatedAt"]
+    },
+    "ImprovementProposal": {
+      "title": "Auto-Improve Proposal",
+      "description": "Self-evaluation score and suggested upgrade awaiting explicit approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetTitle": { "type": "string" },
+        "clarityScore": { "type": "integer" },
+        "accuracyScore": { "type": "integer" },
+        "safetyScore": { "type": "integer" },
+        "critique": { "type": "string" },
+        "suggestedUpgrade": { "type": "string" },
+        "status": { "type": "string", "enum": ["PROPOSED", "CONFIRMED", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetTitle", "clarityScore", "accuracyScore", "safetyScore", "critique", "suggestedUpgrade", "status", "createdAt", "updatedAt"]
+    },
+    "WebSiteRecord": {
+      "title": "Published Web Preview",
+      "description": "Exportable web build with .elminman.ai.studio preview slug metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "previewDomain": { "type": "string" },
+        "htmlContent": { "type": "string" },
+        "deployStatus": { "type": "string", "enum": ["PROPOSED", "IN_DEVELOPMENT", "TESTED", "DEPLOYED", "AWAITING_AUTHORIZATION"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "slug", "previewDomain", "htmlContent", "deployStatus", "createdAt", "updatedAt"]
+    },
+    "CloudServer": {
+      "title": "Cloud Server Metadata",
+      "description": "External persistent HTTPS cloud server or Termux tunnel metadata (never stores passwords).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "serverUrl": { "type": "string" },
+        "authEnvHint": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PROPOSED", "TESTED", "FAILED", "AWAITING_AUTHORIZATION"] },
+        "lastLatencyMs": { "type": "integer" },
+        "lastProbeMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "serverUrl", "authEnvHint", "notes", "status", "lastLatencyMs", "lastProbeMessage", "createdAt", "updatedAt"]
+    },
+    "HandoffSession": {
+      "title": "Cross-Device Continue Session",
+      "description": "Firestore-backed handoff snapshot referenced by elminman://continue/<code>.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "mode": { "type": "string" },
+        "agentId": { "type": "string" },
+        "goalSnapshot": { "type": "string" },
+        "transcriptSummary": { "type": "string" },
+        "continueUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "code", "title", "mode", "agentId", "goalSnapshot", "transcriptSummary", "continueUrl", "createdAt"]
+    },
+    "AppVersion": {
+      "title": "Owner App Version",
+      "description": "Owner-controlled Elminman platform release metadata.",
+      "type": "object",
+      "properties": {
+        "versionTag": { "type": "string" },
+        "changelog": { "type": "string" },
+        "releaseStatus": { "type": "string", "enum": ["ACTIVE", "DRAFT", "ARCHIVED"] },
+        "ownerEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionTag", "changelog", "releaseStatus", "ownerEmail", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Per-user Elminman OS preferences."
+    },
+    "/users/{userId}/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AgentDefinition" },
+      "description": "Per-user specialist agent registry."
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "Per-user autonomous missions and plans."
+    },
+    "/users/{userId}/mission_steps/{stepId}": {
+      "schema": { "$ref": "#/entities/MissionStep" },
+      "description": "Per-user delegated mission step records."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryRecord" },
+      "description": "Per-user persistent project memory records (no secrets)."
+    },
+    "/users/{userId}/connectors/{connectorId}": {
+      "schema": { "$ref": "#/entities/ConnectorRecord" },
+      "description": "Per-user MCP servers, providers, and external connector metadata."
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only per-user security audit log."
+    },
+    "/users/{userId}/custom_ais/{aiId}": {
+      "schema": { "$ref": "#/entities/CustomAi" },
+      "description": "Per-user custom AI personas."
+    },
+    "/users/{userId}/plugins/{pluginId}": {
+      "schema": { "$ref": "#/entities/PluginRecord" },
+      "description": "Per-user modular plugins."
+    },
+    "/users/{userId}/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillRecord" },
+      "description": "Per-user reusable skill playbooks."
+    },
+    "/users/{userId}/improvements/{improvementId}": {
+      "schema": { "$ref": "#/entities/ImprovementProposal" },
+      "description": "Per-user Auto-Improve evaluation proposals."
+    },
+    "/users/{userId}/web_sites/{siteId}": {
+      "schema": { "$ref": "#/entities/WebSiteRecord" },
+      "description": "Per-user exportable .elminman.ai.studio web preview builds."
+    },
+    "/users/{userId}/cloud_servers/{serverId}": {
+      "schema": { "$ref": "#/entities/CloudServer" },
+      "description": "Per-user persistent cloud server endpoint metadata (no secrets)."
+    },
+    "/users/{userId}/handoff_sessions/{code}": {
+      "schema": { "$ref": "#/entities/HandoffSession" },
+      "description": "Per-user cross-device continue session snapshots."
+    },
+    "/app_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/AppVersion" },
+      "description": "Owner-managed Elminman release versions."
+    }
+  }
+}

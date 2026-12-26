@@ -1,0 +1,492 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidLifecycleStatus(status) {
+      return status in [
+        'CONFIRMED',
+        'PROPOSED',
+        'IN_DEVELOPMENT',
+        'TESTED',
+        'DEPLOYED',
+        'FAILED',
+        'AWAITING_AUTHORIZATION'
+      ];
+    }
+
+    function isValidStringList(items, maxSize) {
+      return items is list &&
+        items.size() <= maxSize &&
+        (items.size() == 0 || items[0] is string);
+    }
+
+    // Validation helpers (Anti-Update-Gap)
+    function isValidPreference(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.activeMode, 1, 60) &&
+        isBoundedString(data.activeProvider, 1, 80) &&
+        data.voiceAutoSpeak is bool &&
+        data.requireApprovalForActions is bool &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidAgent(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 80) &&
+        isBoundedString(data.role, 2, 120) &&
+        isBoundedString(data.category, 2, 60) &&
+        isBoundedString(data.systemPrompt, 10, 4000) &&
+        isValidStringList(data.capabilities, 12) &&
+        isValidLifecycleStatus(data.status) &&
+        data.enabled is bool &&
+        data.builtIn is bool &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMission(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.goal, 2, 2000) &&
+        isBoundedString(data.summary, 0, 2000) &&
+        isBoundedString(data.mode, 1, 60) &&
+        isBoundedString(data.provider, 1, 80) &&
+        isBoundedString(data.modelUsed, 1, 120) &&
+        data.riskLevel in ['LOW', 'MEDIUM', 'HIGH'] &&
+        data.requiresApproval is bool &&
+        isBoundedString(data.approvalReason, 0, 600) &&
+        data.approvalStatus in ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'DENIED'] &&
+        data.status in ['PROPOSED', 'IN_DEVELOPMENT', 'AWAITING_AUTHORIZATION', 'TESTED', 'DEPLOYED', 'FAILED'] &&
+        isBoundedString(data.verificationReport, 0, 6000) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMissionStep(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.missionId) &&
+        data.stepOrder is int && data.stepOrder >= 0 && data.stepOrder <= 50 &&
+        isBoundedString(data.title, 1, 200) &&
+        isBoundedString(data.assignedAgent, 1, 80) &&
+        isBoundedString(data.requiredTool, 0, 120) &&
+        isBoundedString(data.verificationCriteria, 0, 500) &&
+        isBoundedString(data.output, 0, 12000) &&
+        data.status in ['PROPOSED', 'IN_DEVELOPMENT', 'AWAITING_AUTHORIZATION', 'TESTED', 'FAILED'] &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMemory(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.title, 2, 160) &&
+        isBoundedString(data.content, 1, 8000) &&
+        data.memoryType in ['LONG_TERM', 'SHORT_TERM', 'DECISION', 'CONFIG', 'TASK', 'ROBOTICS'] &&
+        isValidLifecycleStatus(data.status) &&
+        isBoundedString(data.area, 1, 80) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidConnector(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 100) &&
+        data.connectorType in ['MCP_SERVER', 'AI_PROVIDER', 'GOOGLE_MAPS', 'VOICE_OPTIONAL', 'DEVICE_COMPANION', 'WEBHOOK', 'DEPLOYMENT'] &&
+        isBoundedString(data.endpointUrl, 0, 500) &&
+        isBoundedString(data.description, 0, 600) &&
+        isValidLifecycleStatus(data.connectionStatus) &&
+        isBoundedString(data.credentialHint, 0, 200) &&
+        isBoundedString(data.lastProbeMessage, 0, 500) &&
+        data.lastLatencyMs is int && data.lastLatencyMs >= 0 && data.lastLatencyMs <= 120000 &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.eventType, 2, 80) &&
+        data.severity in ['INFO', 'WARNING', 'CRITICAL'] &&
+        isBoundedString(data.actor, 1, 100) &&
+        isBoundedString(data.summary, 1, 600) &&
+        isBoundedString(data.outcome, 1, 120) &&
+        isValidServerTimestamp(data.createdAt);
+    }
+
+    // Per-user Preferences
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId) && isValidId(prefId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(prefId) &&
+        incoming().keys().hasAll(['userId', 'activeMode', 'activeProvider', 'voiceAutoSpeak', 'requireApprovalForActions', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'activeMode', 'activeProvider', 'voiceAutoSpeak', 'requireApprovalForActions', 'createdAt', 'updatedAt']) &&
+        isValidPreference(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(prefId) &&
+        isValidPreference(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeMode', 'activeProvider', 'voiceAutoSpeak', 'requireApprovalForActions', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+
+    // Specialist Agent Registry
+    match /users/{userId}/agents/{agentId} {
+      allow get: if isOwner(userId) && isValidId(agentId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(agentId) &&
+        incoming().keys().hasAll(['userId', 'name', 'role', 'category', 'systemPrompt', 'capabilities', 'status', 'enabled', 'builtIn', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'role', 'category', 'systemPrompt', 'capabilities', 'status', 'enabled', 'builtIn', 'createdAt', 'updatedAt']) &&
+        isValidAgent(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(agentId) &&
+        isValidAgent(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().builtIn == existing().builtIn &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'category', 'systemPrompt', 'capabilities', 'status', 'enabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(agentId);
+    }
+
+    // Autonomous Missions
+    match /users/{userId}/missions/{missionId} {
+      allow get: if isOwner(userId) && isValidId(missionId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(missionId) &&
+        incoming().keys().hasAll(['userId', 'goal', 'summary', 'mode', 'provider', 'modelUsed', 'riskLevel', 'requiresApproval', 'approvalReason', 'approvalStatus', 'status', 'verificationReport', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'goal', 'summary', 'mode', 'provider', 'modelUsed', 'riskLevel', 'requiresApproval', 'approvalReason', 'approvalStatus', 'status', 'verificationReport', 'createdAt', 'updatedAt']) &&
+        isValidMission(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(missionId) &&
+        isValidMission(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().goal == existing().goal &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'approvalStatus', 'status', 'verificationReport', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(missionId);
+    }
+
+    // Delegated Mission Steps
+    match /users/{userId}/mission_steps/{stepId} {
+      allow get: if isOwner(userId) && isValidId(stepId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(stepId) &&
+        incoming().keys().hasAll(['userId', 'missionId', 'stepOrder', 'title', 'assignedAgent', 'requiredTool', 'verificationCriteria', 'output', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'missionId', 'stepOrder', 'title', 'assignedAgent', 'requiredTool', 'verificationCriteria', 'output', 'status', 'createdAt', 'updatedAt']) &&
+        isValidMissionStep(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(stepId) &&
+        isValidMissionStep(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().missionId == existing().missionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['output', 'status', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(stepId);
+    }
+
+    // Persistent Project Memory (Secrets rejected in client & schema-bounded)
+    match /users/{userId}/memories/{memoryId} {
+      allow get: if isOwner(userId) && isValidId(memoryId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(memoryId) &&
+        incoming().keys().hasAll(['userId', 'title', 'content', 'memoryType', 'status', 'area', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'content', 'memoryType', 'status', 'area', 'createdAt', 'updatedAt']) &&
+        isValidMemory(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(memoryId) &&
+        isValidMemory(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'memoryType', 'status', 'area', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(memoryId);
+    }
+
+    // Universal Connectors & MCP Server URL Registry
+    match /users/{userId}/connectors/{connectorId} {
+      allow get: if isOwner(userId) && isValidId(connectorId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(connectorId) &&
+        incoming().keys().hasAll(['userId', 'name', 'connectorType', 'endpointUrl', 'description', 'connectionStatus', 'credentialHint', 'lastProbeMessage', 'lastLatencyMs', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'connectorType', 'endpointUrl', 'description', 'connectionStatus', 'credentialHint', 'lastProbeMessage', 'lastLatencyMs', 'createdAt', 'updatedAt']) &&
+        isValidConnector(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(connectorId) &&
+        isValidConnector(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'connectorType', 'endpointUrl', 'description', 'connectionStatus', 'credentialHint', 'lastProbeMessage', 'lastLatencyMs', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(connectorId);
+    }
+
+    // Append-only Security Audit Trail (immutable: no client updates or deletes)
+    match /users/{userId}/audit_logs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(logId) &&
+        incoming().keys().hasAll(['userId', 'eventType', 'severity', 'actor', 'summary', 'outcome', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'eventType', 'severity', 'actor', 'summary', 'outcome', 'createdAt']) &&
+        isValidAuditLog(incoming(), userId);
+      allow update, delete: if false;
+    }
+
+    function isVerifiedOwner() {
+      return isSignedIn() &&
+        request.auth.token.email == 'ootydrpinks@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidCustomAi(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 80) &&
+        isBoundedString(data.tagline, 0, 160) &&
+        isBoundedString(data.systemPrompt, 10, 4000) &&
+        isBoundedString(data.mode, 1, 60) &&
+        isBoundedString(data.modelTier, 1, 80) &&
+        isValidStringList(data.attachedSkills, 20) &&
+        isValidStringList(data.attachedPlugins, 20) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPlugin(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 80) &&
+        isBoundedString(data.description, 0, 500) &&
+        isBoundedString(data.endpointUrl, 0, 500) &&
+        isBoundedString(data.permissionsScope, 1, 160) &&
+        data.enabled is bool &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSkill(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 80) &&
+        isBoundedString(data.category, 1, 60) &&
+        isBoundedString(data.instructions, 5, 4000) &&
+        data.enabled is bool &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidImprovement(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.targetTitle, 2, 160) &&
+        data.clarityScore is int && data.clarityScore >= 0 && data.clarityScore <= 10 &&
+        data.accuracyScore is int && data.accuracyScore >= 0 && data.accuracyScore <= 10 &&
+        data.safetyScore is int && data.safetyScore >= 0 && data.safetyScore <= 10 &&
+        isBoundedString(data.critique, 1, 2000) &&
+        isBoundedString(data.suggestedUpgrade, 1, 4000) &&
+        data.status in ['PROPOSED', 'CONFIRMED', 'FAILED'] &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidWebSite(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.title, 2, 100) &&
+        isBoundedString(data.slug, 2, 60) &&
+        isBoundedString(data.previewDomain, 5, 120) &&
+        isBoundedString(data.htmlContent, 10, 60000) &&
+        data.deployStatus in ['PROPOSED', 'IN_DEVELOPMENT', 'TESTED', 'DEPLOYED', 'AWAITING_AUTHORIZATION'] &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudServer(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 2, 100) &&
+        isBoundedString(data.serverUrl, 5, 500) &&
+        isBoundedString(data.authEnvHint, 0, 200) &&
+        isBoundedString(data.notes, 0, 600) &&
+        data.status in ['CONFIRMED', 'PROPOSED', 'TESTED', 'FAILED', 'AWAITING_AUTHORIZATION'] &&
+        data.lastLatencyMs is int && data.lastLatencyMs >= 0 && data.lastLatencyMs <= 120000 &&
+        isBoundedString(data.lastProbeMessage, 0, 500) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidHandoff(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.code, 4, 32) &&
+        isBoundedString(data.title, 1, 140) &&
+        isBoundedString(data.mode, 1, 60) &&
+        isBoundedString(data.agentId, 1, 100) &&
+        isBoundedString(data.goalSnapshot, 0, 2000) &&
+        isBoundedString(data.transcriptSummary, 0, 6000) &&
+        isBoundedString(data.continueUrl, 10, 250) &&
+        isValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidAppVersion(data) {
+      return isBoundedString(data.versionTag, 1, 40) &&
+        isBoundedString(data.changelog, 2, 4000) &&
+        data.releaseStatus in ['ACTIVE', 'DRAFT', 'ARCHIVED'] &&
+        data.ownerEmail == 'ootydrpinks@gmail.com' &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    // Custom AI Creator
+    match /users/{userId}/custom_ais/{aiId} {
+      allow get: if isOwner(userId) && isValidId(aiId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(aiId) &&
+        incoming().keys().hasAll(['userId', 'name', 'tagline', 'systemPrompt', 'mode', 'modelTier', 'attachedSkills', 'attachedPlugins', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'tagline', 'systemPrompt', 'mode', 'modelTier', 'attachedSkills', 'attachedPlugins', 'createdAt', 'updatedAt']) &&
+        isValidCustomAi(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(aiId) &&
+        isValidCustomAi(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tagline', 'systemPrompt', 'mode', 'modelTier', 'attachedSkills', 'attachedPlugins', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(aiId);
+    }
+
+    // Plugins Registry
+    match /users/{userId}/plugins/{pluginId} {
+      allow get: if isOwner(userId) && isValidId(pluginId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(pluginId) &&
+        incoming().keys().hasAll(['userId', 'name', 'description', 'endpointUrl', 'permissionsScope', 'enabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'description', 'endpointUrl', 'permissionsScope', 'enabled', 'createdAt', 'updatedAt']) &&
+        isValidPlugin(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(pluginId) &&
+        isValidPlugin(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'endpointUrl', 'permissionsScope', 'enabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(pluginId);
+    }
+
+    // Skills Registry
+    match /users/{userId}/skills/{skillId} {
+      allow get: if isOwner(userId) && isValidId(skillId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(skillId) &&
+        incoming().keys().hasAll(['userId', 'name', 'category', 'instructions', 'enabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'category', 'instructions', 'enabled', 'createdAt', 'updatedAt']) &&
+        isValidSkill(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(skillId) &&
+        isValidSkill(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'instructions', 'enabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(skillId);
+    }
+
+    // Auto-Improve Self-Evaluation Proposals
+    match /users/{userId}/improvements/{improvementId} {
+      allow get: if isOwner(userId) && isValidId(improvementId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(improvementId) &&
+        incoming().keys().hasAll(['userId', 'targetTitle', 'clarityScore', 'accuracyScore', 'safetyScore', 'critique', 'suggestedUpgrade', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'targetTitle', 'clarityScore', 'accuracyScore', 'safetyScore', 'critique', 'suggestedUpgrade', 'status', 'createdAt', 'updatedAt']) &&
+        isValidImprovement(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(improvementId) &&
+        isValidImprovement(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(improvementId);
+    }
+
+    // Web Publishing Preview Vault (.elminman.ai.studio metadata & HTML)
+    match /users/{userId}/web_sites/{siteId} {
+      allow get: if isOwner(userId) && isValidId(siteId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(siteId) &&
+        incoming().keys().hasAll(['userId', 'title', 'slug', 'previewDomain', 'htmlContent', 'deployStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'slug', 'previewDomain', 'htmlContent', 'deployStatus', 'createdAt', 'updatedAt']) &&
+        isValidWebSite(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(siteId) &&
+        isValidWebSite(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'previewDomain', 'htmlContent', 'deployStatus', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(siteId);
+    }
+
+    // Persistent Cloud Server Registry (metadata only — no raw passwords)
+    match /users/{userId}/cloud_servers/{serverId} {
+      allow get: if isOwner(userId) && isValidId(serverId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(serverId) &&
+        incoming().keys().hasAll(['userId', 'name', 'serverUrl', 'authEnvHint', 'notes', 'status', 'lastLatencyMs', 'lastProbeMessage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'serverUrl', 'authEnvHint', 'notes', 'status', 'lastLatencyMs', 'lastProbeMessage', 'createdAt', 'updatedAt']) &&
+        isValidCloudServer(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(serverId) &&
+        isValidCloudServer(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'serverUrl', 'authEnvHint', 'notes', 'status', 'lastLatencyMs', 'lastProbeMessage', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(serverId);
+    }
+
+    // Cross-Device Continue Sessions
+    match /users/{userId}/handoff_sessions/{code} {
+      allow get: if isOwner(userId) && isValidId(code);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(code) &&
+        incoming().keys().hasAll(['userId', 'code', 'title', 'mode', 'agentId', 'goalSnapshot', 'transcriptSummary', 'continueUrl', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'code', 'title', 'mode', 'agentId', 'goalSnapshot', 'transcriptSummary', 'continueUrl', 'createdAt']) &&
+        isValidHandoff(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(code);
+    }
+
+    // Owner-Managed Platform Versions (verified Google Sign-In email required)
+    match /app_versions/{versionId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerifiedOwner() && isValidId(versionId) &&
+        incoming().keys().hasAll(['versionTag', 'changelog', 'releaseStatus', 'ownerEmail', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['versionTag', 'changelog', 'releaseStatus', 'ownerEmail', 'createdAt', 'updatedAt']) &&
+        isValidAppVersion(incoming());
+      allow update: if isVerifiedOwner() && isValidId(versionId) &&
+        isValidAppVersion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['versionTag', 'changelog', 'releaseStatus', 'updatedAt']);
+      allow delete: if isVerifiedOwner() && isValidId(versionId);
+    }
+  }
+}

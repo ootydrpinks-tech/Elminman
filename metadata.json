@@ -1,0 +1,8 @@
+{
+  "name": "Remix ELMINMAN Universal Agentic AI",
+  "description": "An autonomous, modular multi-agent AI system inspired by JARVIS for advanced reasoning, coding, robotics, and workflow automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
